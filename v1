@@ -1,0 +1,320 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bible Drill Game - Pro Edition</title>
+  <style>
+    :root {
+      --primary: #007bff;
+      --primary-hover: #0056b3;
+      --success: #28a745;
+      --success-hover: #1c7c31;
+      --danger: #dc3545;
+      --danger-hover: #b02a37;
+      --warning: #ffc107;
+      --warning-hover: #d39e00;
+      --bg: #f0f2f5;
+      --card-bg: #ffffff;
+      --text-main: #333333;
+      --text-muted: #6c757d;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background-color: var(--bg);
+      color: var(--text-main);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      margin: 0;
+      padding: 20px;
+    }
+
+    .container {
+      background: var(--card-bg);
+      padding: 40px 30px;
+      border-radius: 24px;
+      box-shadow: 0 10px 40px rgba(0,0,0,0.08);
+      max-width: 500px;
+      width: 100%;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Score Header */
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+    
+    .streak-badge {
+      background: #fff3cd;
+      color: #856404;
+      padding: 5px 12px;
+      border-radius: 20px;
+      font-size: 0.9em;
+    }
+
+    /* Timer Bar */
+    .timer-container {
+      width: 100%;
+      height: 6px;
+      background: #e9ecef;
+      border-radius: 3px;
+      margin-bottom: 30px;
+      overflow: hidden;
+      display: none;
+    }
+    .timer-bar {
+      height: 100%;
+      width: 100%;
+      background: var(--primary);
+      transform-origin: left;
+      transition: width 0.1s linear, background-color 0.3s;
+    }
+
+    #reference {
+      font-size: 2.2em;
+      margin: 10px 0 20px;
+      font-weight: 800;
+      min-height: 48px;
+      letter-spacing: -0.5px;
+    }
+
+    #verse {
+      font-size: 1.25em;
+      line-height: 1.6;
+      color: #4a4a4a;
+      font-style: italic;
+      margin-bottom: 30px;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.4s ease-out;
+      display: none;
+    }
+
+    #verse.show {
+      opacity: 1;
+      transform: translateY(0);
+      display: block;
+    }
+
+    /* Modern Button Styling */
+    .controls {
+      display: flex;
+      justify-content: center;
+      gap: 15px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      font-family: inherit;
+      border: none;
+      border-radius: 50px;
+      padding: 14px 28px;
+      font-size: 1.1em;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none !important;
+      box-shadow: none;
+    }
+
+    button:not(:disabled):hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(0,0,0,0.15);
+    }
+
+    button:not(:disabled):active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-success { background: var(--success); color: white; }
+    .btn-danger { background: var(--danger); color: white; }
+    .btn-warning { background: var(--warning); color: #333; }
+
+    .loading-pulse {
+      animation: pulse 1.5s infinite ease-in-out;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 0.5; }
+      50% { opacity: 1; }
+    }
+
+    .hidden { display: none !important; }
+
+    /* SVG Icons */
+    svg { width: 20px; height: 20px; fill: currentColor; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header hidden" id="gameHeader">
+      <span>Bible Drill (KJV)</span>
+      <span class="streak-badge">🔥 Streak: <span id="streakCount">0</span></span>
+    </div>
+
+    <div class="timer-container" id="timerContainer">
+      <div class="timer-bar" id="timerBar"></div>
+    </div>
+
+    <div id="reference">Welcome</div>
+    <div id="verse"></div>
+
+    <div class="controls" id="controls">
+      <button class="btn-primary" id="startBtn" onclick="startGame()">
+        Start Drill
+      </button>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = "https://bible-api.com/?random=verse&translation=kjv";
+    const DRILL_TIME_MS = 10000; // 10 seconds for a drill
+    
+    let currentVerse = null;
+    let streak = 0;
+    let timerInterval = null;
+    let timeLeft = 0;
+    let isGameState = false;
+
+    // DOM Elements
+    const els = {
+      reference: document.getElementById("reference"),
+      verse: document.getElementById("verse"),
+      controls: document.getElementById("controls"),
+      header: document.getElementById("gameHeader"),
+      streakCount: document.getElementById("streakCount"),
+      timerContainer: document.getElementById("timerContainer"),
+      timerBar: document.getElementById("timerBar")
+    };
+
+    function startGame() {
+      els.header.classList.remove("hidden");
+      nextVerse();
+    }
+
+    async function nextVerse() {
+      resetUIState();
+      els.reference.innerHTML = `<span class="loading-pulse">Locating...</span>`;
+      
+      try {
+        const res = await fetch(API_URL);
+        if (!res.ok) throw new Error("Network response was not ok");
+        currentVerse = await res.json();
+        
+        els.reference.textContent = currentVerse.reference;
+        startTimer();
+        showRevealControl();
+      } catch (err) {
+        els.reference.textContent = "Connection Error. Try again.";
+        showRetryControl();
+      }
+    }
+
+    function resetUIState() {
+      clearInterval(timerInterval);
+      els.timerContainer.style.display = "none";
+      els.verse.classList.remove("show");
+      els.controls.innerHTML = "";
+    }
+
+    function startTimer() {
+      els.timerContainer.style.display = "block";
+      timeLeft = DRILL_TIME_MS;
+      els.timerBar.style.width = "100%";
+      els.timerBar.style.backgroundColor = "var(--primary)";
+
+      const updateInterval = 50; 
+      
+      timerInterval = setInterval(() => {
+        timeLeft -= updateInterval;
+        const percentage = (timeLeft / DRILL_TIME_MS) * 100;
+        els.timerBar.style.width = `${percentage}%`;
+
+        if (percentage < 30) els.timerBar.style.backgroundColor = "var(--danger)";
+        else if (percentage < 60) els.timerBar.style.backgroundColor = "var(--warning)";
+
+        if (timeLeft <= 0) {
+          clearInterval(timerInterval);
+          timeUp();
+        }
+      }, updateInterval);
+    }
+
+    function timeUp() {
+      revealVerse(false); // False means they didn't click reveal in time
+    }
+
+    function revealVerse(inTime = true) {
+      clearInterval(timerInterval);
+      
+      els.verse.textContent = `"${currentVerse.text.trim()}"`;
+      els.verse.classList.add("show");
+
+      // Render judgement controls
+      els.controls.innerHTML = `
+        <button class="btn-success" onclick="handleScore(true)">
+          <svg viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
+          I knew it
+        </button>
+        <button class="btn-danger" onclick="handleScore(false)">
+          <svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+          Missed it
+        </button>
+      `;
+
+      if (!inTime) {
+        els.timerBar.style.width = "0%";
+        els.timerBar.style.backgroundColor = "var(--danger)";
+      }
+    }
+
+    function handleScore(success) {
+      if (success) {
+        streak++;
+      } else {
+        streak = 0;
+      }
+      els.streakCount.textContent = streak;
+      nextVerse();
+    }
+
+    function showRevealControl() {
+      els.controls.innerHTML = `
+        <button class="btn-primary" onclick="revealVerse(true)">
+          <svg viewBox="0 0 24 24"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zm0 12c-2.48 0-4.5-2.02-4.5-4.5S9.52 7.5 12 7.5s4.5 2.02 4.5 4.5S14.48 16.5 12 16.5zm0-7a2.5 2.5 0 100 5 2.5 2.5 0 000-5z"/></svg>
+          Reveal Verse
+        </button>
+      `;
+    }
+
+    function showRetryControl() {
+      els.controls.innerHTML = `
+        <button class="btn-warning" onclick="nextVerse()">
+          Retry Connection
+        </button>
+      `;
+    }
+  </script>
+</body>
+</html>
